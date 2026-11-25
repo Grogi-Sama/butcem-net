@@ -2,13 +2,16 @@ import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import { NotificationMapEntry, PaymentRecord, Transaction } from '@/types';
 import { storage } from '@/lib/storage';
-import { getCurrentPeriod, getDueDateForPeriod } from '@/lib/date';
+import { addPeriods, getCurrentPeriod, getDueDateForPeriod } from '@/lib/date';
 import { getCategoryById } from '@/lib/categories';
 
 const CHANNEL_ID = 'bills';
 
 // Hours (24h) at which a reminder fires on the due day itself, every 3 hours starting 08:00.
 const PAYMENT_DAY_HOURS = [8, 11, 14, 17, 20, 23];
+
+// Schedule beyond the current month so reminders still fire if the app isn't opened for a while.
+const MONTHS_AHEAD = 2;
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -54,9 +57,10 @@ async function cancelIdentifiers(ids: string[]): Promise<void> {
 }
 
 /**
- * Recomputes scheduled local notifications for all recurring bills' current period.
- * - Cancels notifications for periods already marked paid, or that are stale (not the current period).
- * - Leaves already-scheduled current-period entries untouched (call cancelBillNotifications first if a bill was edited).
+ * Recomputes scheduled local notifications for all recurring bills, for the current month and
+ * the next MONTHS_AHEAD months.
+ * - Cancels notifications for periods already marked paid, or that fall outside that window.
+ * - Leaves already-scheduled entries untouched (call cancelBillNotifications first if a bill was edited).
  * - Schedules a reminder 1 day before the due date, plus repeating reminders every 3 hours from 08:00
  *   on the due day itself, stopping once the bill is marked paid.
  */
@@ -68,6 +72,7 @@ export async function syncBillNotifications(
   if (!granted) return;
 
   const currentPeriod = getCurrentPeriod();
+  const periods = Array.from({ length: MONTHS_AHEAD + 1 }, (_, i) => addPeriods(currentPeriod, i));
   let map = await storage.getNotificationMap();
   const bills = transactions.filter((t) => t.type === 'expense' && t.isRecurring && t.dueDay);
   const billIds = new Set(bills.map((b) => b.id));
@@ -75,13 +80,10 @@ export async function syncBillNotifications(
   const isPaid = (transactionId: string, period: string) =>
     payments.some((p) => p.transactionId === transactionId && p.period === period);
 
-  // Drop entries for deleted bills, paid periods, or periods other than the current one.
+  // Drop entries for deleted bills, paid periods, or periods outside the scheduling window.
   const toDrop = map.filter((entry) => {
     const [transactionId, period] = entry.key.split(':');
-    if (!billIds.has(transactionId)) return true;
-    if (period !== currentPeriod) return true;
-    if (isPaid(transactionId, period)) return true;
-    return false;
+    return !billIds.has(transactionId) || !periods.includes(period) || isPaid(transactionId, period);
   });
   for (const entry of toDrop) {
     await cancelIdentifiers(entry.identifiers);
@@ -89,35 +91,34 @@ export async function syncBillNotifications(
   const dropKeys = new Set(toDrop.map((e) => e.key));
   map = map.filter((e) => !dropKeys.has(e.key));
 
-  // Schedule fresh notifications for unpaid bills that don't have a current-period entry yet.
   const scheduledKeys = new Set(map.map((e) => e.key));
-  for (const bill of bills) {
-    const key = `${bill.id}:${currentPeriod}`;
-    if (scheduledKeys.has(key)) continue;
-    if (isPaid(bill.id, currentPeriod)) continue;
-    if (!bill.dueDay) continue;
+  for (const period of periods) {
+    for (const bill of bills) {
+      const key = `${bill.id}:${period}`;
+      if (!bill.dueDay || scheduledKeys.has(key) || isPaid(bill.id, period)) continue;
 
-    const category = getCategoryById(bill.categoryId);
-    const label = category ? `${category.icon} ${bill.name}` : bill.name;
-    const identifiers: string[] = [];
+      const category = getCategoryById(bill.categoryId);
+      const label = category ? `${category.icon} ${bill.name}` : bill.name;
+      const identifiers: string[] = [];
 
-    const reminderDate = getDueDateForPeriod(bill.dueDay, currentPeriod, 9, 0);
-    reminderDate.setDate(reminderDate.getDate() - 1);
-    const reminderId = await scheduleAt(
-      reminderDate,
-      'Yaklaşan ödeme',
-      `${label} ödemenin son günü yarın.`
-    );
-    if (reminderId) identifiers.push(reminderId);
+      const reminderDate = getDueDateForPeriod(bill.dueDay, period, 9, 0);
+      reminderDate.setDate(reminderDate.getDate() - 1);
+      const reminderId = await scheduleAt(
+        reminderDate,
+        'Yaklaşan ödeme',
+        `${label} ödemenin son günü yarın.`
+      );
+      if (reminderId) identifiers.push(reminderId);
 
-    for (const hour of PAYMENT_DAY_HOURS) {
-      const dueDate = getDueDateForPeriod(bill.dueDay, currentPeriod, hour, 0);
-      const id = await scheduleAt(dueDate, 'Ödeme günü', `${label} için bugün ödeme yapman gerekiyor.`);
-      if (id) identifiers.push(id);
-    }
+      for (const hour of PAYMENT_DAY_HOURS) {
+        const dueDate = getDueDateForPeriod(bill.dueDay, period, hour, 0);
+        const id = await scheduleAt(dueDate, 'Ödeme günü', `${label} için bugün ödeme yapman gerekiyor.`);
+        if (id) identifiers.push(id);
+      }
 
-    if (identifiers.length > 0) {
-      map.push({ key, identifiers });
+      if (identifiers.length > 0) {
+        map.push({ key, identifiers });
+      }
     }
   }
 
