@@ -148,7 +148,7 @@ export default function InstallmentFormScreen() {
               accentColor={theme.expense}
             />
             <Text style={[styles.hint, { color: theme.subtext }]}>
-              Taksitler bu tarihten başlayarak her ay otomatik olarak gider listene eklenir.
+              Taksitler bu tarihten başlayarak her ay Ödeme Takip sayfasında görünür; ödendi işaretlediğinde gidere eklenir.
             </Text>
           </View>
 

@@ -3,7 +3,7 @@ import { PaymentRecord, SavingsGoal, Transaction, TransactionType } from '@/type
 import { storage } from '@/lib/storage';
 import { generateId } from '@/lib/id';
 import { cancelBillNotifications, syncBillNotifications } from '@/lib/notifications';
-import { addMonths, getCurrentPeriod } from '@/lib/date';
+import { addMonths } from '@/lib/date';
 
 export interface InstallmentPurchaseInput {
   name: string;
@@ -24,7 +24,7 @@ interface AppDataContextValue {
   addInstallmentPurchase: (input: InstallmentPurchaseInput) => Promise<void>;
   deleteInstallmentGroup: (groupId: string) => Promise<void>;
   isPeriodPaid: (transactionId: string, period: string) => boolean;
-  togglePeriodPaid: (transactionId: string, period: string) => Promise<void>;
+  setPeriodPaid: (transactionId: string, period: string, paid: boolean) => Promise<void>;
   transactionsByType: (type: TransactionType) => Transaction[];
   addGoal: (input: Omit<SavingsGoal, 'id' | 'createdAt'>) => Promise<void>;
   updateGoal: (id: string, input: Omit<SavingsGoal, 'id' | 'createdAt'>) => Promise<void>;
@@ -127,16 +127,21 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
 
       const next = [...newTransactions, ...transactions];
       await persistTransactions(next);
+      await syncBillNotifications(next, payments);
     },
-    [transactions, persistTransactions]
+    [transactions, payments, persistTransactions]
   );
 
   const deleteInstallmentGroup = useCallback(
     async (groupId: string) => {
       const next = transactions.filter((t) => t.installment?.groupId !== groupId);
+      const keptIds = new Set(next.map((t) => t.id));
+      const nextPayments = payments.filter((p) => keptIds.has(p.transactionId));
       await persistTransactions(next);
+      await persistPayments(nextPayments);
+      await syncBillNotifications(next, nextPayments);
     },
-    [transactions, persistTransactions]
+    [transactions, payments, persistTransactions, persistPayments]
   );
 
   const isPeriodPaid = useCallback(
@@ -145,18 +150,16 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     [payments]
   );
 
-  const togglePeriodPaid = useCallback(
-    async (transactionId: string, period: string) => {
-      const alreadyPaid = payments.some((p) => p.transactionId === transactionId && p.period === period);
-      const next = alreadyPaid
-        ? payments.filter((p) => !(p.transactionId === transactionId && p.period === period))
-        : [...payments, { transactionId, period, paidAt: new Date().toISOString() }];
+  const setPeriodPaid = useCallback(
+    async (transactionId: string, period: string, paid: boolean) => {
+      if (isPeriodPaid(transactionId, period) === paid) return;
+      const next = paid
+        ? [...payments, { transactionId, period, paidAt: new Date().toISOString() }]
+        : payments.filter((p) => !(p.transactionId === transactionId && p.period === period));
       await persistPayments(next);
-      if (period === getCurrentPeriod()) {
-        await syncBillNotifications(transactions, next);
-      }
+      await syncBillNotifications(transactions, next);
     },
-    [payments, transactions, persistPayments]
+    [payments, transactions, persistPayments, isPeriodPaid]
   );
 
   const transactionsByType = useCallback(
@@ -201,7 +204,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       addInstallmentPurchase,
       deleteInstallmentGroup,
       isPeriodPaid,
-      togglePeriodPaid,
+      setPeriodPaid,
       transactionsByType,
       addGoal,
       updateGoal,
@@ -218,7 +221,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       addInstallmentPurchase,
       deleteInstallmentGroup,
       isPeriodPaid,
-      togglePeriodPaid,
+      setPeriodPaid,
       transactionsByType,
       addGoal,
       updateGoal,

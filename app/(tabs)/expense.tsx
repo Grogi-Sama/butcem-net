@@ -13,6 +13,7 @@ import { InstallmentGroupRow } from '@/components/InstallmentGroupRow';
 import { formatCurrency, getCurrentPeriod, periodLabel } from '@/lib/date';
 import { getExpenseForPeriod, sumEntries } from '@/lib/summary';
 import { getInstallmentGroups } from '@/lib/installments';
+import { getDueItems } from '@/lib/payments';
 
 export default function ExpenseScreen() {
   const theme = useTheme();
@@ -22,7 +23,6 @@ export default function ExpenseScreen() {
     transactionsByType,
     deleteTransaction,
     isPeriodPaid,
-    togglePeriodPaid,
     deleteInstallmentGroup,
   } = useAppData();
   const period = getCurrentPeriod();
@@ -32,15 +32,23 @@ export default function ExpenseScreen() {
   );
   const bills = expenses.filter((t) => t.isRecurring);
   const oneOff = expenses.filter((t) => !t.isRecurring && !t.installment);
-  const installmentGroups = getInstallmentGroups(expenses);
+  const installmentGroups = getInstallmentGroups(expenses, payments);
 
   const monthTotal = sumEntries(getExpenseForPeriod(transactions, payments, period));
+  const pendingTotal = getDueItems(transactions, period)
+    .filter((i) => !isPeriodPaid(i.transaction.id, period))
+    .reduce((s, i) => s + i.transaction.amount, 0);
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }} edges={['bottom']}>
       <View style={styles.header}>
-        <Text style={[styles.headerLabel, { color: theme.subtext }]}>{periodLabel(period)} toplam gider</Text>
+        <Text style={[styles.headerLabel, { color: theme.subtext }]}>{periodLabel(period)} ödenen gider</Text>
         <Text style={[styles.headerValue, { color: theme.expense }]}>{formatCurrency(monthTotal)}</Text>
+        {pendingTotal > 0 && (
+          <Text style={[styles.headerLabel, { color: theme.warning }]}>
+            Bekleyen ödeme: {formatCurrency(pendingTotal)}
+          </Text>
+        )}
       </View>
 
       <ScrollView contentContainerStyle={styles.listContent}>
@@ -57,7 +65,6 @@ export default function ExpenseScreen() {
                     router.push({ pathname: '/transaction-form', params: { type: 'expense', id: tx.id } })
                   }
                   onDelete={() => deleteTransaction(tx.id)}
-                  onTogglePaid={() => togglePeriodPaid(tx.id, period)}
                 />
               ))}
             </Card>

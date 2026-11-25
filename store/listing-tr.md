@@ -13,6 +13,7 @@ Bütçem Net ile gelir ve giderlerini tek yerden takip et.
 • Gelir ve gider kaydı: istediğin ismi ver, türünü seç (Kira, Fatura, Aidat, Kredi Kartı, Market ve daha fazlası)
 • Ödeme hatırlatmaları: tekrarlayan ödemelerden 1 gün önce bildirim; ödeme günü 08:00'den itibaren, ödendi olarak işaretleyene kadar gün içinde 3 saatte bir hatırlatma
 • Taksitli harcama takibi: toplam tutarı ve taksit sayısını gir, aylara otomatik bölünsün
+• Ödeme takibi: bu ayın ödemelerini tek sayfada gör, Ödendi / Ödenmedi olarak işaretle
 • Birikim hedefleri: hedefini belirle, ilerlemeni gör
 • Analiz: son 6 ayın gelir-gider grafiği ve kategoriye göre dağılım
 

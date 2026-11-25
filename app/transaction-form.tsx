@@ -161,7 +161,7 @@ export default function TransactionFormScreen() {
                   Tekrarlayan ödeme (fatura, kira, aidat vb.)
                 </Text>
                 <Text style={[styles.hint, { color: theme.subtext }]}>
-                  Açarsan her ay belirlediğin günde hatırlatma bildirimi alırsın.
+                  Açarsan her ay belirlediğin günde Ödeme Takip sayfasında görünür.
                 </Text>
               </View>
               <Switch value={isRecurring} onValueChange={setIsRecurring} trackColor={{ true: accent }} />

@@ -22,6 +22,7 @@ export default function TabLayout() {
         name="index"
         options={{
           title: 'Özet Rapor',
+          tabBarLabel: 'Özet',
           tabBarIcon: ({ color, size }) => <Ionicons name="grid" size={size} color={color} />,
         }}
       />
@@ -37,6 +38,14 @@ export default function TabLayout() {
         options={{
           title: 'Gider',
           tabBarIcon: ({ color, size }) => <Ionicons name="arrow-up-circle" size={size} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="payments"
+        options={{
+          title: 'Ödeme Takip',
+          tabBarLabel: 'Takip',
+          tabBarIcon: ({ color, size }) => <Ionicons name="checkmark-done-circle" size={size} color={color} />,
         }}
       />
       <Tabs.Screen
