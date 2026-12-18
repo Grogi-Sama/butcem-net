@@ -9,7 +9,10 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.onurtopuz.butcemnet"
+      "bundleIdentifier": "com.onurtopuz.butcemnet",
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.onurtopuz.butcemnet",
